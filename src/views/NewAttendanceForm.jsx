@@ -3,14 +3,20 @@ import { useParams, useNavigate, useOutletContext, useLocation } from 'react-rou
 import { db } from '../db';
 import ImagePicker from '../components/ImagePicker';
 import {
-  Scissors, Phone, AlertCircle, ArrowLeft, Clock, Calendar
+  Copy, AlertCircle, ArrowLeft
 } from 'lucide-react';
+
+const cutFields = ['laterais', 'topo', 'barba', 'produtos'];
 
 export default function NewAttendanceForm() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentUser, addAtendimento, refreshClientes } = useOutletContext();
+  const { currentUser, addAtendimento, refreshAgendamentos } = useOutletContext();
+  const appointmentId = location.state?.appointmentId;
+  const returnToToday = location.state?.returnToToday === true;
+  const clientPath = `/clientes/${id}`;
+  const backPath = returnToToday ? '/dashboard' : clientPath;
 
   const [activeClient, setActiveClient] = useState(null);
   const [loadingClient, setLoadingClient] = useState(true);
@@ -24,6 +30,14 @@ export default function NewAttendanceForm() {
     produtos: ''
   });
   const [selectedPhotos, setSelectedPhotos] = useState([]);
+  const lastCut = activeClient?.atendimentos[0];
+  const hasLastCutDetails = cutFields.some(field => lastCut?.[field]?.trim());
+
+  const useLastCut = () => {
+    setForm(current => Object.fromEntries(cutFields.map(field => [
+      field, current[field].trim() ? current[field] : lastCut[field] ?? ''
+    ])));
+  };
 
   // Load client details
   const loadClientDetails = useCallback(async () => {
@@ -64,15 +78,11 @@ export default function NewAttendanceForm() {
         barba: form.barba,
         produtos: form.produtos,
         fotos: selectedPhotos,
-        appointmentId: location.state?.appointmentId
+        appointmentId
       });
-
-      await refreshClientes();
-      if (location.state?.appointmentId) {
-        navigate('/agendamentos');
-      } else {
-        navigate(`/clientes/${id}`);
-      }
+      if (appointmentId) await refreshAgendamentos();
+      const savedPath = appointmentId ? '/agendamentos' : clientPath;
+      navigate(returnToToday ? '/dashboard' : savedPath);
     } catch (err) {
       console.error(err);
       alert("Erro ao salvar atendimento.");
@@ -86,7 +96,7 @@ export default function NewAttendanceForm() {
     try {
       const date = new Date(dateStr);
       return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    } catch (e) {
+    } catch {
       return '';
     }
   };
@@ -118,10 +128,10 @@ export default function NewAttendanceForm() {
       
       {/* Mobile Back Header */}
       <div className="md:hidden flex items-center gap-2 mb-4">
-        <button onClick={() => navigate(`/clientes/${id}`)} className="p-2 bg-barber-card border border-barber-border rounded-lg text-zinc-400">
+        <button onClick={() => navigate(backPath)} aria-label={returnToToday ? 'Voltar para Hoje' : 'Voltar ao perfil'} className="p-2 bg-barber-card border border-barber-border rounded-lg text-zinc-400">
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <span className="text-xs font-bold text-zinc-400">Voltar ao Perfil</span>
+        <span className="text-xs font-bold text-zinc-400">{returnToToday ? 'Voltar para Hoje' : 'Voltar ao Perfil'}</span>
       </div>
 
       <div className="flex justify-between items-center border-b border-barber-border/50 pb-4 mb-5 shrink-0 select-none">
@@ -132,7 +142,7 @@ export default function NewAttendanceForm() {
           <p className="text-xs text-zinc-400 mt-0.5">Fórmula técnica para o cliente: <strong>{activeClient.nome}</strong></p>
         </div>
         <button
-          onClick={() => navigate(`/clientes/${id}`)}
+          onClick={() => navigate(backPath)}
           className="text-zinc-400 hover:text-zinc-300 text-xs flex items-center gap-1 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -188,6 +198,15 @@ export default function NewAttendanceForm() {
           <div className="bg-barber-card border border-barber-border rounded-xl p-5 space-y-4 shadow-md">
             
             <form onSubmit={handleSubmit} className="space-y-4">
+              {hasLastCutDetails && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <button type="button" onClick={useLastCut} disabled={saving}
+                    className="inline-flex items-center gap-2 rounded-lg border border-barber-border px-3 py-2.5 text-xs font-bold text-barber-accent-light hover:bg-zinc-800 disabled:opacity-50">
+                    <Copy className="w-4 h-4" /> Usar ficha do último corte
+                  </button>
+                  <span className="text-xs text-zinc-400">Preenche os campos de texto em branco.</span>
+                </div>
+              )}
               
               {/* Laterais */}
               <div className="space-y-1.5">
@@ -305,7 +324,7 @@ export default function NewAttendanceForm() {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => navigate(`/clientes/${id}`)}
+                  onClick={() => navigate(backPath)}
                   className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 py-2.5 rounded-lg text-xs font-bold cursor-pointer font-sans"
                 >
                   Cancelar

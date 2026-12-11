@@ -2,10 +2,115 @@ import React, { useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Plus, Search, CalendarDays, Users, Scissors, Copy, Check, ArrowRight } from 'lucide-react';
 
+const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+function TodayCard({ entry, label, scheduled = false, children }) {
+  return (
+    <div className="today-card">
+      <p className="eyebrow">{label}</p>
+      <h3>{entry.cliente?.nome || 'Cliente'}</h3>
+      <p className="today-details">
+        {scheduled && <time dateTime={entry.dataHora}>{timeFormat.format(new Date(entry.dataHora))}</time>}
+        <span>{entry.servicos}</span>
+        {scheduled && <span>{entry.status}</span>}
+      </p>
+      {children && <div className="today-actions">{children}</div>}
+    </div>
+  );
+}
+
+function TodayQueue({ fila, openAttendance }) {
+  const { activeClient, waitingList, loading, error, updating, refresh, updateEntry } = fila;
+  const [callError, setCallError] = useState('');
+  const next = waitingList[0];
+
+  const callNext = async () => {
+    setCallError('');
+    try {
+      await updateEntry(next, 'Confirmado');
+    } catch (err) {
+      setCallError(err instanceof Error ? err.message : 'Não foi possível chamar o cliente. Tente novamente.');
+    }
+  };
+
+  return (
+    <>
+      {error && <p className="today-error" role="alert">{error} <button className="text-action" onClick={refresh}>Atualizar fila</button></p>}
+      {callError && <p className="today-error" role="alert">{callError}</p>}
+      {activeClient && (
+        <TodayCard entry={activeClient} label="Na cadeira">
+          {activeClient.clienteId && <button className="primary-action" onClick={() => openAttendance(activeClient)}>Concluir corte <ArrowRight size={16} /></button>}
+        </TodayCard>
+      )}
+      {next && (
+        <TodayCard entry={next} label="Próximo da fila">
+          {!activeClient && <button className="primary-action" disabled={updating || Boolean(error)} onClick={callNext}>Chamar próximo <ArrowRight size={16} /></button>}
+        </TodayCard>
+      )}
+      {!activeClient && !next && !error && (
+        <p className="empty-copy" role="status">{loading ? 'Carregando a fila…' : 'Ninguém na cadeira ou aguardando na fila.'}</p>
+      )}
+    </>
+  );
+}
+
+function TodayAgenda({ appointments, loading, error, refresh, updateStatus, openAttendance }) {
+  const navigate = useNavigate();
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
+  const ordered = [...appointments].sort((a, b) => new Date(a.dataHora) - new Date(b.dataHora));
+  const next = ordered.find(entry => entry.status === 'Pendente' || entry.status === 'Confirmado');
+
+  const confirmNext = async () => {
+    setConfirming(true);
+    setConfirmError('');
+    try {
+      await updateStatus(next.id, 'Confirmado', 'Pendente');
+    } catch {
+      setConfirmError('Não foi possível confirmar esse horário. Confira o status e tente novamente.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  if (error) return <p className="today-error" role="alert">Não foi possível carregar a agenda. <button className="text-action" onClick={refresh}>Atualizar agenda</button></p>;
+  if (!ordered.length && loading) return <p className="empty-copy" role="status">Carregando seus horários…</p>;
+
+  return (
+    <>
+      {confirmError && <p className="today-error" role="alert">{confirmError}</p>}
+      {next ? (
+        <TodayCard entry={next} label="Próximo horário" scheduled>
+          {next.status === 'Pendente' && <button className="secondary-action" disabled={confirming} onClick={confirmNext}>{confirming ? 'Confirmando…' : 'Confirmar horário'}</button>}
+          {next.clienteId && <button className="primary-action" disabled={confirming} onClick={() => openAttendance(next)}>Iniciar atendimento <ArrowRight size={16} /></button>}
+        </TodayCard>
+      ) : (
+        <p className="empty-copy">Nenhum horário pendente ou confirmado para hoje.</p>
+      )}
+      <div className="appointment-rows">
+        {ordered.filter(entry => entry.id !== next?.id).map(entry => (
+          <button className="appointment-row" key={entry.id} onClick={() => navigate(entry.clienteId ? `/clientes/${entry.clienteId}` : '/agendamentos')}>
+            <time dateTime={entry.dataHora}>{timeFormat.format(new Date(entry.dataHora))}</time>
+            <span><strong>{entry.cliente?.nome || 'Cliente'}</strong><small>{entry.servicos}</small></span>
+            <span className="status-label">{entry.status}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default function BarberDashboard() {
-  const { currentUser, clientes, proximosRetornos, stats, agendamentos, searchQuery, setSearchQuery, isDataLoading } = useOutletContext();
+  const {
+    currentUser, clientes, proximosRetornos, stats, agendamentos, searchQuery, setSearchQuery,
+    isDataLoading, isAgendamentosLoading, agendaError, fila, refreshAgendamentos, updateAgendamentoStatus
+  } = useOutletContext();
   const navigate = useNavigate();
   const [copyState, setCopyState] = useState('');
+  const queueMode = currentUser.modeloAtendimento === 'fila';
+  const openAttendance = entry => navigate(`/clientes/${entry.clienteId}/atendimentos/novo`, {
+    state: { appointmentId: entry.id, returnToToday: true }
+  });
   const bookingUrl = `${window.location.origin}/agendar/${currentUser.id}`;
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(bookingUrl); setCopyState('Link copiado'); }
@@ -15,21 +120,39 @@ export default function BarberDashboard() {
   return (
     <div className="workspace-home">
       <header className="workspace-heading">
-        <div><p className="eyebrow">{today}</p><h1>Seu dia, em ordem.</h1><p>Olá, {currentUser.nome?.split(' ')[0]}. Vamos cuidar dos próximos cortes.</p></div>
-        <button className="primary-action" onClick={() => navigate('/agendamentos/novo')}><Plus size={18} /> Agendar horário</button>
+        <div><p className="eyebrow">{today}</p><h1>Hoje</h1><p>Olá, {currentUser.nome?.split(' ')[0]}.</p></div>
+        {queueMode ? (
+          <button className="primary-action" onClick={() => navigate('/agendamentos')}><Users size={18} /> Ver fila</button>
+        ) : (
+          <button className="primary-action" onClick={() => navigate('/agendamentos/novo')}><Plus size={18} /> Agendar horário</button>
+        )}
       </header>
       <div className="summary-grid" aria-busy={isDataLoading}>
-        {[['Clientes na carteira', stats.totalClientes, Users], ['Cortes neste mês', stats.atendimentosMes, Scissors], ['Horários hoje', agendamentos.length, CalendarDays]].map(([label, value, Icon]) => <div className="summary-item" key={label}><div><span>{label}</span><strong>{isDataLoading ? '—' : value}</strong></div><Icon size={21} strokeWidth={1.5} /></div>)}
+        {[
+          ['Clientes na carteira', stats.totalClientes, Users, isDataLoading],
+          ['Cortes neste mês', stats.atendimentosMes, Scissors, isDataLoading],
+          queueMode
+            ? ['Aguardando na fila', fila.waitingList.length, Users, fila.loading || fila.error]
+            : ['Horários hoje', agendamentos.length, CalendarDays, isAgendamentosLoading || agendaError]
+        ].map(([label, value, Icon, pending]) => <div className="summary-item" key={label}><div><span>{label}</span><strong>{pending ? '—' : value}</strong></div><Icon size={21} strokeWidth={1.5} /></div>)}
       </div>
       <div className="home-columns">
         <section className="workspace-panel">
-          <div className="panel-heading"><div><p className="eyebrow">Agenda</p><h2>Hoje na cadeira</h2></div><button className="text-action" onClick={() => navigate('/agendamentos')}>Ver agenda <ArrowUpRight size={16} /></button></div>
-          {isDataLoading ? <p className="empty-copy" role="status">Carregando seus horários…</p> : agendamentos.length ? <div className="appointment-rows">{[...agendamentos].sort((a,b) => new Date(a.dataHora)-new Date(b.dataHora)).map(ag => <button className="appointment-row" key={ag.id} onClick={() => navigate(ag.clienteId ? `/clientes/${ag.clienteId}` : '/agendamentos')}><time>{new Date(ag.dataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><span><strong>{ag.cliente?.nome || 'Cliente'}</strong><small>{ag.servicos}</small></span><span className="status-label">{ag.status}</span></button>)}</div> : <div className="home-empty"><CalendarDays size={28} strokeWidth={1.3} /><h3>A agenda está livre por aqui.</h3><p>Marque o próximo atendimento ou compartilhe seu link com os clientes.</p><button className="text-action" onClick={() => navigate('/agendamentos/novo')}>Agendar primeiro horário <ArrowRight size={16} /></button></div>}
+          <div className="panel-heading">
+            <h2>{queueMode ? 'Fila de atendimento' : 'Agenda de hoje'}</h2>
+            {!queueMode && <button className="text-action" onClick={() => navigate('/agendamentos')}>Ver agenda <ArrowUpRight size={16} /></button>}
+          </div>
+          {queueMode ? (
+            <TodayQueue fila={fila} openAttendance={openAttendance} />
+          ) : (
+            <TodayAgenda appointments={agendamentos} loading={isAgendamentosLoading} error={agendaError}
+              refresh={refreshAgendamentos} updateStatus={updateAgendamentoStatus} openAttendance={openAttendance} />
+          )}
         </section>
         <section className="workspace-panel returns-panel"><div className="panel-heading"><div><p className="eyebrow">Relacionamento</p><h2>Hora de voltar</h2></div><span className="count-label">{proximosRetornos.length}</span></div><p className="panel-description">Clientes que estão no período de renovar o corte.</p>{isDataLoading ? <p className="empty-copy">Carregando retornos…</p> : proximosRetornos.length ? proximosRetornos.slice(0, 4).map(item => <button className="return-row" key={item.cliente.id} onClick={() => navigate(`/clientes/${item.cliente.id}`)}><span className="client-initial">{item.cliente.nome?.charAt(0)}</span><span><strong>{item.cliente.nome}</strong><small>{item.diasAtrasados > 0 ? `${item.diasAtrasados} dias após o retorno previsto` : 'Retorno previsto para hoje'}</small></span><ArrowUpRight size={16} /></button>) : <p className="empty-copy">Nenhum retorno previsto no momento. Os lembretes aparecem conforme o histórico de cada cliente.</p>}</section>
       </div>
       <section className="workspace-panel clients-panel"><div className="panel-heading"><div><p className="eyebrow">Sua carteira</p><h2>Clientes</h2></div><button className="text-action" onClick={() => navigate('/clientes/novo')}><Plus size={16} /> Novo cliente</button></div><div className="client-search"><Search size={18}/><input aria-label="Buscar clientes" placeholder="Buscar por nome ou telefone" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}/></div>{isDataLoading ? <p className="empty-copy" role="status">Carregando clientes…</p> : clientes.length ? clientes.map(c => <button className="client-table-row" key={c.id} onClick={() => navigate(`/clientes/${c.id}`)}><span className="client-initial">{c.nome?.charAt(0)}</span><strong>{c.nome}</strong><span>{c.telefone || 'Sem telefone'}</span><ArrowUpRight size={17}/></button>) : <div className="empty-copy">{searchQuery ? 'Nenhum cliente encontrado. Tente outro nome ou telefone.' : 'Sua carteira começa com o primeiro cliente.'}</div>}</section>
-      <section className="booking-strip"><div><h2>Sua agenda, a um link de distância.</h2><p>Compartilhe com seus clientes para receber agendamentos.</p><a href={bookingUrl} target="_blank" rel="noreferrer">{bookingUrl}</a><span role="status" className="copy-feedback">{copyState}</span></div><button className="secondary-action" onClick={copyLink}>{copyState === 'Link copiado' ? <Check size={17}/> : <Copy size={17}/>} Copiar link</button></section>
+      <section className="booking-strip"><div><h2>{queueMode ? 'Link da fila' : 'Link de agendamento'}</h2><p>{queueMode ? 'Compartilhe para seus clientes entrarem na fila.' : 'Compartilhe com seus clientes para receber agendamentos.'}</p><a href={bookingUrl} target="_blank" rel="noreferrer">{bookingUrl}</a><span role="status" className="copy-feedback">{copyState}</span></div><button className="secondary-action" onClick={copyLink}>{copyState === 'Link copiado' ? <Check size={17}/> : <Copy size={17}/>} Copiar link</button></section>
     </div>
   );
 }

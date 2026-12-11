@@ -4,6 +4,7 @@ import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useClientes } from '../hooks/useClientes';
 import { useAgendamentos } from '../hooks/useAgendamentos';
+import { useFila } from '../hooks/useFila';
 import {
   Scissors, LogOut, Search, X, Users, Scissors as CutsIcon,
   TrendingUp, Clock, Plus, Check, UserCheck, Calendar, CalendarDays,
@@ -14,6 +15,9 @@ export default function BarberLayout() {
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isQueueMode = currentUser?.modeloAtendimento === 'fila';
+  const showsQueue = location.pathname === '/dashboard' || location.pathname === '/agendamentos';
+  const fila = useFila(isQueueMode && showsQueue ? currentUser.id : undefined);
 
   // Route redirect if not authenticated or not barber
   useEffect(() => {
@@ -52,6 +56,7 @@ export default function BarberLayout() {
   const {
     agendamentos,
     loading: isAgendamentosLoading,
+    error: agendaError,
     refreshAgendamentos,
     addAgendamento,
     updateAgendamentoStatus,
@@ -163,6 +168,9 @@ export default function BarberLayout() {
     allDbClients,
     stats,
     agendamentos,
+    fila,
+    isAgendamentosLoading,
+    agendaError,
     isDataLoading,
     refreshClientes,
     refreshAgendamentos,
@@ -227,14 +235,14 @@ export default function BarberLayout() {
             className={`flex flex-col items-center gap-1 transition-colors ${location.pathname === '/dashboard' ? 'text-barber-accent font-bold' : 'hover:text-zinc-300'}`}
           >
             <Scissors className="w-4 h-4" />
-            Painel
+            Hoje
           </button>
           <button
             onClick={() => navigate('/agendamentos')}
             className={`flex flex-col items-center gap-1 transition-colors ${location.pathname === '/agendamentos' ? 'text-barber-accent font-bold' : 'hover:text-zinc-300'}`}
           >
             <Calendar className="w-4 h-4" />
-            Agenda
+            {isQueueMode ? 'Fila' : 'Agenda'}
           </button>
           <button
             onClick={() => navigate('/metrics')}
@@ -295,7 +303,7 @@ export default function BarberLayout() {
 
           <nav className="workspace-navigation" aria-label="Navegação principal">
             {[
-              { path: '/dashboard', label: 'Clientes', tab: 'clientes', Icon: Users },
+              { path: '/dashboard', label: 'Hoje', tab: 'clientes', Icon: Scissors },
               { path: '/agendamentos', label: currentUser.modeloAtendimento === 'fila' ? 'Fila de atendimento' : 'Agenda', tab: 'agenda', Icon: CalendarDays },
               { path: '/metrics', label: 'Resultados', tab: 'metrics', Icon: BarChart3 },
               { path: '/settings', label: 'Configurações', tab: 'settings', Icon: Settings }

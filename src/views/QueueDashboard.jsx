@@ -1,93 +1,57 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { db } from '../db';
 import {
-  Users, Play, Check, X, Clock, AlertCircle, Phone, Coffee,
-  Scissors, UserPlus, RefreshCw, MessageSquare
+  Users, Play, Check, X, Clock, UserPlus, RefreshCw, MessageSquare
 } from 'lucide-react';
 
 export default function QueueDashboard() {
-  const { currentUser, setCurrentUser, refreshClientes } = useOutletContext();
+  const { currentUser, setCurrentUser } = useAuth();
+  const { fila: { activeClient, waitingList, loading, error, updating, refresh, updateEntry } } = useOutletContext();
   const navigate = useNavigate();
 
-  const [queue, setQueue] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  // Load active queue entries (status: Pendente or Confirmado for today)
-  const fetchQueue = useCallback(async () => {
-    if (!currentUser) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await db.getQueueForBarber(currentUser.id);
-      setQueue(data);
-    } catch (err) {
-      console.error(err);
-      setError('Erro ao carregar fila de espera.');
-    } finally {
-      setLoading(false);
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
-    fetchQueue();
-    // Auto-refresh queue list every 30 seconds
-    const interval = setInterval(fetchQueue, 30000);
-    return () => clearInterval(interval);
-  }, [fetchQueue]);
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [statusError, setStatusError] = useState('');
+  const currentStatus = currentUser.statusFila || 'disponivel';
 
   // Quick change status handler
   const handleStatusChange = async (newStatus) => {
+    const barberId = currentUser.id;
+    setSavingStatus(true);
+    setStatusError('');
     try {
-      const updatedUser = await db.updateBarberConfig(currentUser.id, {
-        telefone: currentUser.telefone,
-        horaInicio: currentUser.horaInicio,
-        horaFim: currentUser.horaFim,
-        modeloAtendimento: currentUser.modeloAtendimento,
-        statusFila: newStatus,
-        servicosConfig: currentUser.servicosConfig
-      });
-      setCurrentUser(updatedUser);
+      const statusFila = await db.updateQueueStatus(barberId, newStatus);
+      setCurrentUser(user => user?.id === barberId ? { ...user, statusFila } : user);
     } catch (e) {
       console.error(e);
-      alert('Erro ao atualizar status da fila.');
+      setStatusError('Não foi possível atualizar seu status. Tente novamente.');
+    } finally {
+      setSavingStatus(false);
     }
   };
 
   // Call a client to the chair (changes status from Pendente to Confirmado)
-  const handleCallToChair = async (appId) => {
-    const activeApp = queue.find(app => app.status === 'Confirmado');
-    if (activeApp) {
-      alert(`Já existe um cliente na cadeira (${activeApp.cliente?.nome}). Por favor, conclua ou cancele o atendimento atual antes de chamar o próximo.`);
-      return;
-    }
-
+  const handleCallToChair = async (entry) => {
     try {
-      await db.updateAgendamentoStatus(currentUser.id, appId, 'Confirmado');
-      await fetchQueue();
+      await updateEntry(entry, 'Confirmado');
     } catch (e) {
       console.error(e);
-      alert('Erro ao chamar cliente para a cadeira.');
+      alert(e instanceof Error ? e.message : 'Não foi possível chamar o cliente. Atualize a fila e tente novamente.');
     }
   };
 
   // Remove client from the queue (status: Cancelado)
-  const handleRemoveFromQueue = async (appId) => {
+  const handleRemoveFromQueue = async (entry) => {
     if (confirm('Deseja realmente remover este cliente da fila?')) {
       try {
-        await db.updateAgendamentoStatus(currentUser.id, appId, 'Cancelado');
-        await fetchQueue();
+        await updateEntry(entry, 'Cancelado');
       } catch (e) {
         console.error(e);
         alert('Erro ao remover cliente da fila.');
       }
     }
   };
-
-  // Split queue into active client (chair) and waiting clients
-  const activeClient = queue.find(app => app.status === 'Confirmado');
-  const waitingList = queue.filter(app => app.status === 'Pendente');
 
   // Estimate remaining queue wait time (sum of waiting services durations)
   const totalWaitTime = waitingList.reduce((acc, app) => {
@@ -108,7 +72,7 @@ export default function QueueDashboard() {
     }
   };
 
-  const statusInfo = getStatusDetails(currentUser?.statusFila);
+  const statusInfo = getStatusDetails(currentStatus);
 
   return (
     <div className="p-5 md:p-10 min-h-full flex flex-col font-sans content-page fade-in max-w-4xl mx-auto w-full">
@@ -122,7 +86,7 @@ export default function QueueDashboard() {
           </h2>
           <div className="flex items-center gap-2 mt-1">
             <span className={`text-xs font-bold px-2 py-0.5 rounded-full border flex items-center gap-1.5 ${statusInfo.color}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot} ${currentUser?.statusFila === 'disponivel' ? 'animate-pulse' : ''}`}></span>
+              <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot} ${currentStatus === 'disponivel' ? 'animate-pulse' : ''}`}></span>
               {statusInfo.label}
             </span>
           </div>
@@ -130,8 +94,8 @@ export default function QueueDashboard() {
         
         <div className="flex gap-2">
           <button
-            onClick={fetchQueue}
-            disabled={loading}
+            onClick={refresh}
+            disabled={loading || updating}
             className="p-2 bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
             title="Atualizar Fila"
           >
@@ -151,33 +115,40 @@ export default function QueueDashboard() {
       {/* Quick Status Bar */}
       <div className="bg-barber-card border border-barber-border rounded-xl p-4 mb-5 select-none shrink-0">
         <span className="text-[9.5px] font-bold text-zinc-400 uppercase tracking-widest block mb-2.5">Alterar Meu Status de Trabalho</span>
-        <div className="grid grid-cols-4 gap-2">
+        <fieldset disabled={savingStatus} className="grid grid-cols-4 gap-2 disabled:opacity-60" aria-label="Status de trabalho">
           <button
             onClick={() => handleStatusChange('disponivel')}
-            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentUser?.statusFila === 'disponivel' ? 'bg-emerald-600/10 border-emerald-500/40 text-emerald-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
+            aria-pressed={currentStatus === 'disponivel'}
+            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentStatus === 'disponivel' ? 'bg-emerald-600/10 border-emerald-500/40 text-emerald-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
           >
             🟢 Disponível
           </button>
           <button
             onClick={() => handleStatusChange('almoco')}
-            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentUser?.statusFila === 'almoco' ? 'bg-amber-600/10 border-amber-500/40 text-amber-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
+            aria-pressed={currentStatus === 'almoco'}
+            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentStatus === 'almoco' ? 'bg-amber-600/10 border-amber-500/40 text-amber-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
           >
             🟡 Almoço
           </button>
           <button
             onClick={() => handleStatusChange('pausa')}
-            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentUser?.statusFila === 'pausa' ? 'bg-orange-600/10 border-orange-500/40 text-orange-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
+            aria-pressed={currentStatus === 'pausa'}
+            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentStatus === 'pausa' ? 'bg-orange-600/10 border-orange-500/40 text-orange-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
           >
             ☕ Pausa
           </button>
           <button
             onClick={() => handleStatusChange('ausente')}
-            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentUser?.statusFila === 'ausente' ? 'bg-red-600/10 border-red-500/40 text-red-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
+            aria-pressed={currentStatus === 'ausente'}
+            className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${currentStatus === 'ausente' ? 'bg-red-600/10 border-red-500/40 text-red-400' : 'bg-zinc-950/20 border-barber-border text-zinc-400 hover:text-zinc-350'}`}
           >
             🔴 Ausente
           </button>
-        </div>
+        </fieldset>
+        {statusError && <p className="mt-2 text-xs text-red-400" role="alert">{statusError}</p>}
       </div>
+
+      {error && <p className="mb-4 text-sm text-red-400" role="alert">{error}</p>}
 
       <div className="flex-1 overflow-y-auto no-scrollbar space-y-6 pb-6">
         
@@ -217,7 +188,8 @@ export default function QueueDashboard() {
 
               <div className="flex gap-2 shrink-0 z-10 select-none">
                 <button
-                  onClick={() => handleRemoveFromQueue(activeClient.id)}
+                  onClick={() => handleRemoveFromQueue(activeClient)}
+                  disabled={updating}
                   className="bg-zinc-950/40 hover:bg-red-950/20 border border-zinc-800 hover:border-red-900/40 text-zinc-400 hover:text-red-400 p-3 rounded-xl transition-all cursor-pointer flex items-center justify-center"
                   title="Cancelar Corte"
                 >
@@ -297,7 +269,8 @@ export default function QueueDashboard() {
                     )}
                     
                     <button
-                      onClick={() => handleRemoveFromQueue(app.id)}
+                      onClick={() => handleRemoveFromQueue(app)}
+                      disabled={updating}
                       className="p-2 bg-zinc-900 border border-zinc-800/80 hover:bg-red-950/25 hover:border-red-900/30 text-zinc-450 hover:text-red-400 rounded-lg transition-colors cursor-pointer"
                       title="Remover da Fila"
                     >
@@ -305,7 +278,8 @@ export default function QueueDashboard() {
                     </button>
 
                     <button
-                      onClick={() => handleCallToChair(app.id)}
+                      onClick={() => handleCallToChair(app)}
+                      disabled={updating}
                       className="bg-emerald-600/10 hover:bg-emerald-600/20 border border-emerald-500/25 text-emerald-400 hover:text-emerald-350 px-3 py-1.5 rounded-lg text-xs font-bold uppercase flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                     >
                       <Play className="w-3 h-3 fill-emerald-450 text-emerald-400" />

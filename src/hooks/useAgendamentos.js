@@ -1,25 +1,30 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { db } from '../db';
 
 export function useAgendamentos(barberId, selectedDate) {
-  const [agendamentos, setAgendamentos] = useState([]);
+  const dayKey = `${barberId}/${selectedDate}`;
+  const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const request = useRef(0);
 
   const refreshAgendamentos = useCallback(async () => {
     if (!barberId || !selectedDate) return;
+    const version = ++request.current;
     setLoading(true);
     try {
       const data = await db.getAgendamentos(barberId, selectedDate);
-      setAgendamentos(data);
+      if (request.current === version) setResult({ dayKey, data });
     } catch (e) {
       console.error("Erro ao carregar agendamentos:", e);
+      if (request.current === version) setResult({ dayKey, data: [], error: true });
     } finally {
-      setLoading(false);
+      if (request.current === version) setLoading(false);
     }
-  }, [barberId, selectedDate]);
+  }, [barberId, selectedDate, dayKey]);
 
   useEffect(() => {
     refreshAgendamentos();
+    return () => { ++request.current; };
   }, [refreshAgendamentos]);
 
   const addAgendamento = async (agendamento) => {
@@ -28,10 +33,12 @@ export function useAgendamentos(barberId, selectedDate) {
     return data;
   };
 
-  const updateAgendamentoStatus = async (id, status) => {
-    const data = await db.updateAgendamentoStatus(barberId, id, status);
-    await refreshAgendamentos();
-    return data;
+  const updateAgendamentoStatus = async (id, status, previousStatus) => {
+    try {
+      return await db.updateAgendamentoStatus(barberId, id, status, previousStatus);
+    } finally {
+      await refreshAgendamentos();
+    }
   };
 
   const deleteAgendamento = async (id) => {
@@ -40,8 +47,9 @@ export function useAgendamentos(barberId, selectedDate) {
   };
 
   return {
-    agendamentos,
-    loading,
+    agendamentos: result?.dayKey === dayKey ? result.data : [],
+    loading: loading || (Boolean(barberId && selectedDate) && result?.dayKey !== dayKey),
+    error: result?.dayKey === dayKey && result.error,
     refreshAgendamentos,
     addAgendamento,
     updateAgendamentoStatus,

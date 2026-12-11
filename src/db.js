@@ -7,6 +7,14 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+function localDayBounds(dateString) {
+  const start = dateString ? new Date(`${dateString}T00:00:00`) : new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return [start.toISOString(), end.toISOString()];
+}
+
 // Helper to convert base64 to Blob for Supabase Storage upload
 function base64ToBlob(base64, mimeType) {
   const byteCharacters = atob(base64.split(',')[1]);
@@ -323,12 +331,13 @@ const operations = {
   },
 
   getAgendamentos: async (barberId, dateString) => {
+    const [start, end] = localDayBounds(dateString);
     const { data, error } = await supabase
       .from('agendamentos')
       .select('*, clientes(*)')
       .eq('barber_id', barberId)
-      .gte('data_hora', `${dateString}T00:00:00`)
-      .lte('data_hora', `${dateString}T23:59:59`);
+      .gte('data_hora', start)
+      .lt('data_hora', end);
 
     if (error) throw error;
     return (data || []).map(mapAgendamento);
@@ -351,14 +360,14 @@ const operations = {
     return mapAgendamento(data);
   },
 
-  updateAgendamentoStatus: async (barberId, id, status) => {
-    const { data, error } = await supabase
+  updateAgendamentoStatus: async (barberId, id, status, previousStatus) => {
+    let query = supabase
       .from('agendamentos')
-      .update({ status: status })
+      .update({ status })
       .eq('id', id)
-      .eq('barber_id', barberId)
-      .select()
-      .single();
+      .eq('barber_id', barberId);
+    if (previousStatus) query = query.eq('status', previousStatus);
+    const { data, error } = await query.select().single();
 
     if (error) throw error;
     return mapAgendamento(data);
@@ -498,21 +507,35 @@ const operations = {
     return operations.getProfile(barberId);
   },
 
+  updateQueueStatus: async (barberId, status) => {
+    const { data, error } = await supabase
+      .from('usuarios')
+      .update({ status_fila: status })
+      .eq('id', barberId)
+      .select('status_fila')
+      .single();
+
+    if (error) throw error;
+    return data.status_fila;
+  },
+
   getBarbersInShop: async (barberId) => {
-    const {data,error}=await supabase.rpc('public_shop_barbers',{p_barber:barberId});
-    if(error)throw error; return (data||[]).map(mapUser);
+    const { data, error } = await supabase.rpc('public_shop_barbers', { p_barber: barberId });
+    if (error) throw error;
+    return data || [];
   },
 
   getQueueForBarber: async (barberId) => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const [start, end] = localDayBounds();
     const { data, error } = await supabase
       .from('agendamentos')
       .select('*, clientes(*)')
       .eq('barber_id', barberId)
       .in('status', ['Pendente', 'Confirmado'])
-      .gte('data_hora', `${todayStr}T00:00:00`)
-      .lte('data_hora', `${todayStr}T23:59:59`)
-      .order('data_hora', { ascending: true });
+      .gte('data_hora', start)
+      .lt('data_hora', end)
+      .order('data_hora', { ascending: true })
+      .order('id', { ascending: true });
 
     if (error) throw error;
     return (data || []).map(mapAgendamento);

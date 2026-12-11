@@ -48,6 +48,8 @@ export default function PublicBookingView() {
   const [selectedBarberId, setSelectedBarberId] = useState('');
   const [showQueueJoinModal, setShowQueueJoinModal] = useState(false);
   const [trackingAppointment, setTrackingAppointment] = useState(null);
+  const selectedBarber = shopBarbers.find(barber => barber.id === selectedBarberId);
+  const canJoinQueue = selectedBarber?.status_fila === 'disponivel';
 
   // Fetch barber details on mount
   useEffect(() => {
@@ -246,6 +248,7 @@ export default function PublicBookingView() {
 
   const handleJoinQueueSubmit = async (e) => {
     e.preventDefault();
+    if (!canJoinQueue || submitting) return;
     if (!clientName.trim() || !clientPhone.trim() || !selectedBarberId || !selectedService) {
       alert('Por favor, preencha todos os campos.');
       return;
@@ -428,7 +431,7 @@ export default function PublicBookingView() {
           <div className="p-5 space-y-4">
             
             <div className="space-y-3">
-              <span className="text-xs font-bold text-zinc-400 uppercase tracking-widest block">Profissionais Disponíveis</span>
+              <span className="text-xs font-bold text-zinc-400 uppercase tracking-widest block">Profissionais</span>
               <div className="space-y-3">
                 {shopBarbers.map((barber) => {
                   const queueList = barbersQueues[barber.id] || [];
@@ -543,7 +546,7 @@ export default function PublicBookingView() {
             <div className="space-y-1.5">
               <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 block">Selecione o Serviço</label>
               <div className="grid grid-cols-2 gap-2">
-                {((shopBarbers.find(b => b.id === selectedBarberId) || barberInfo)?.servicos_config || SERVICES).map((service) => (
+                {((selectedBarber || barberInfo)?.servicos_config || SERVICES).map((service) => (
                   <div
                     key={service.name}
                     onClick={() => setSelectedService(service.name)}
@@ -565,8 +568,8 @@ export default function PublicBookingView() {
 
             <button
               type="submit"
-              disabled={submitting}
-              className="w-full bg-barber-accent hover:bg-barber-accent-hover text-white py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-barber-accent/15 mt-2"
+              disabled={submitting || !canJoinQueue}
+              className="w-full bg-barber-accent hover:bg-barber-accent-hover text-white py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-barber-accent/15 mt-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? (
                 <>
