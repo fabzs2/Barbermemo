@@ -19,7 +19,7 @@ export function createWorkspaceHandler(context = getManagementContext, provider 
         const selected = workspaces.find(w => w.id === workspaceId);
         if (workspaceId && !selected) throw new AccessError('Barbearia não encontrada.', 404);
         if (selected) authorizeWorkspace(actor, selected);
-        const members = selected ? unwrap(await admin.from('usuarios').select('id,nome,email,role,ativo,telefone,created_at').eq('barbearia_id', selected.id).order('created_at')) : [];
+        const members = selected ? unwrap(await admin.from('usuarios').select('id,nome,email,role,ativo,telefone,modelo_atendimento,created_at').eq('barbearia_id', selected.id).order('created_at')) : [];
         const counts = selected ? await Promise.all(['clientes', 'atendimentos', 'agendamentos'].map(table => admin.from(table).select('id', { count: 'exact', head: true }).eq('barbearia_id', selected.id))) : [];
         counts.forEach(unwrap);
         let billing=null,payer=null;

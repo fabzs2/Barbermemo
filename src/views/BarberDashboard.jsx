@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Plus, Search, CalendarDays, Users, Scissors, Copy, Check, ArrowRight } from 'lucide-react';
+import QueuePosterButton from '../components/QueuePosterButton';
 
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -152,7 +153,18 @@ export default function BarberDashboard() {
         <section className="workspace-panel returns-panel"><div className="panel-heading"><div><p className="eyebrow">Relacionamento</p><h2>Hora de voltar</h2></div><span className="count-label">{proximosRetornos.length}</span></div><p className="panel-description">Clientes que estão no período de renovar o corte.</p>{isDataLoading ? <p className="empty-copy">Carregando retornos…</p> : proximosRetornos.length ? proximosRetornos.slice(0, 4).map(item => <button className="return-row" key={item.cliente.id} onClick={() => navigate(`/clientes/${item.cliente.id}`)}><span className="client-initial">{item.cliente.nome?.charAt(0)}</span><span><strong>{item.cliente.nome}</strong><small>{item.diasAtrasados > 0 ? `${item.diasAtrasados} dias após o retorno previsto` : 'Retorno previsto para hoje'}</small></span><ArrowUpRight size={16} /></button>) : <p className="empty-copy">Nenhum retorno previsto no momento. Os lembretes aparecem conforme o histórico de cada cliente.</p>}</section>
       </div>
       <section className="workspace-panel clients-panel"><div className="panel-heading"><div><p className="eyebrow">Sua carteira</p><h2>Clientes</h2></div><button className="text-action" onClick={() => navigate('/clientes/novo')}><Plus size={16} /> Novo cliente</button></div><div className="client-search"><Search size={18}/><input aria-label="Buscar clientes" placeholder="Buscar por nome ou telefone" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}/></div>{isDataLoading ? <p className="empty-copy" role="status">Carregando clientes…</p> : clientes.length ? clientes.map(c => <button className="client-table-row" key={c.id} onClick={() => navigate(`/clientes/${c.id}`)}><span className="client-initial">{c.nome?.charAt(0)}</span><strong>{c.nome}</strong><span>{c.telefone || 'Sem telefone'}</span><ArrowUpRight size={17}/></button>) : <div className="empty-copy">{searchQuery ? 'Nenhum cliente encontrado. Tente outro nome ou telefone.' : 'Sua carteira começa com o primeiro cliente.'}</div>}</section>
-      <section className="booking-strip"><div><h2>{queueMode ? 'Link da fila' : 'Link de agendamento'}</h2><p>{queueMode ? 'Compartilhe para seus clientes entrarem na fila.' : 'Compartilhe com seus clientes para receber agendamentos.'}</p><a href={bookingUrl} target="_blank" rel="noreferrer">{bookingUrl}</a><span role="status" className="copy-feedback">{copyState}</span></div><button className="secondary-action" onClick={copyLink}>{copyState === 'Link copiado' ? <Check size={17}/> : <Copy size={17}/>} Copiar link</button></section>
+      <section className="booking-strip">
+        <div>
+          <h2>{queueMode ? 'Link da fila' : 'Link de agendamento'}</h2>
+          <p>{queueMode ? 'Compartilhe para seus clientes entrarem na fila.' : 'Compartilhe com seus clientes para receber agendamentos.'}</p>
+          <a href={bookingUrl} target="_blank" rel="noreferrer">{bookingUrl}</a>
+          <span role="status" className="copy-feedback">{copyState}</span>
+        </div>
+        <div className="booking-strip-actions">
+          <button className="secondary-action" onClick={copyLink}>{copyState === 'Link copiado' ? <Check size={17}/> : <Copy size={17}/>} Copiar link</button>
+          {queueMode && <QueuePosterButton barberId={currentUser.id} barberName={currentUser.nome} className="secondary-action" />}
+        </div>
+      </section>
     </div>
   );
 }

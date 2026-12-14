@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Scissors, LogOut, Plus, Users, Store, ArrowRight, Search, X, RefreshCw, Eye, EyeOff, Settings } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../db';
+import QueuePosterButton from '../components/QueuePosterButton';
 import { PLAN_PRICES,formatMoney,brazilDate,validDocument } from '../domain/billing.js';
 import { isSuperAdmin } from '../domain/access.js';
 import './management.css';
@@ -216,7 +217,30 @@ export default function ManagementDashboard() {
             </>}
             <div className="management-team-heading"><h3><Users size={18}/> {selected.plano === 'individual' ? 'Profissional' : 'Equipe'}</h3>{selected.plano === 'barbearia' && <button type="button" className="management-primary" disabled={busy || !canAdd} onClick={() => setDialog('barber')}><Plus size={17}/> Adicionar barbeiro</button>}</div>
             {selected.plano === 'barbearia' && !canAdd && <p className="management-hint">{selected.status === 'suspended' ? 'O acesso desta barbearia está pausado.' : 'Todos os acessos do plano estão em uso. Desative um profissional ou solicite um limite maior.'}</p>}
-            <div className="management-members">{members.map(member => <article key={member.id}><span className="management-avatar">{member.nome.slice(0, 1).toUpperCase()}</span><div className="management-member-info"><strong>{member.nome}</strong><span>{member.email}</span><small>{member.id === selected.owner_id ? 'Titular · ' : ''}{ROLE[member.role]}</small></div><div className="management-member-actions"><span className={member.ativo ? 'member-active' : ''}>{member.ativo ? 'Ativo' : 'Pausado'}</span>{member.role === 'barbeiro' && member.id !== selected.owner_id && <button type="button" className="management-secondary" disabled={busy || selected.status === 'suspended'} onClick={() => change('set_member_active', { memberId: member.id, ativo: !member.ativo }, 'Acesso do profissional atualizado.')}>{member.ativo ? 'Pausar' : 'Reativar'}</button>}</div></article>)}</div>
+            <div className="management-members">
+              {members.map(member => (
+                <article key={member.id}>
+                  <span className="management-avatar">{member.nome.slice(0, 1).toUpperCase()}</span>
+                  <div className="management-member-info">
+                    <strong>{member.nome}</strong>
+                    <span>{member.email}</span>
+                    <small>{member.id === selected.owner_id ? 'Titular · ' : ''}{ROLE[member.role]}</small>
+                  </div>
+                  <div className="management-member-actions">
+                    <span className={member.ativo ? 'member-active' : ''}>{member.ativo ? 'Ativo' : 'Pausado'}</span>
+                    {member.ativo && member.modelo_atendimento === 'fila' && selected.status !== 'suspended' && (
+                      <QueuePosterButton barberId={member.id} barberName={member.nome} className="management-secondary" disabled={busy} />
+                    )}
+                    {member.role === 'barbeiro' && member.id !== selected.owner_id && (
+                      <button type="button" className="management-secondary" disabled={busy || selected.status === 'suspended'}
+                        onClick={() => change('set_member_active', { memberId: member.id, ativo: !member.ativo }, 'Acesso do profissional atualizado.')}>
+                        {member.ativo ? 'Pausar' : 'Reativar'}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
             <p className="management-privacy">Cada barbeiro acessa seus próprios clientes. O dono acompanha os totais e gerencia a equipe da sua barbearia.</p>
           </> : <div className="management-empty"><Store size={28}/><h2>Comece com um novo acesso.</h2><p>Cadastre um profissional individual ou o titular de uma barbearia.</p></div>}
         </section>
