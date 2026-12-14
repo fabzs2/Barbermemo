@@ -89,7 +89,10 @@
         </p>
         <div class="hero-actions">
           <a href="#precos" class="btn btn-primary btn-lg">Conhecer os planos</a>
-          <a href="#como-funciona" class="btn btn-tertiary btn-lg">Como Funciona →</a>
+          <a href="/landing/demo-ficha-do-corte.mp4" id="open-cut-demo" class="btn btn-tertiary btn-lg cut-demo-link" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>
+            Ver demonstração
+          </a>
         </div>
         <div class="hero-features-preview">
           <div class="preview-item">
@@ -837,8 +840,36 @@
     </div>
   </footer>
 
+  <dialog id="cut-demo" class="cut-demo" aria-labelledby="cut-demo-title">
+    <div class="cut-demo-header">
+      <h2 id="cut-demo-title">Usar ficha do último corte</h2>
+      <form method="dialog">
+        <button type="submit" class="cut-demo-close" aria-label="Fechar demonstração" autofocus>×</button>
+      </form>
+    </div>
+    <video controls playsinline muted preload="none" aria-describedby="cut-demo-description">
+      <source src="/landing/demo-ficha-do-corte.mp4" type="video/mp4">
+      <a href="/landing/demo-ficha-do-corte.mp4">Abrir o vídeo da demonstração</a>
+    </video>
+    <p id="cut-demo-description">Na ficha do cliente, um toque recupera os detalhes do corte anterior. Demonstração com dados de exemplo.</p>
+  </dialog>
+
   <!-- Interactive JavaScript logic -->
   <script>
+    const cutDemoLink = document.getElementById('open-cut-demo');
+    const cutDemo = document.getElementById('cut-demo');
+    const cutDemoVideo = cutDemo.querySelector('video');
+    cutDemoLink.addEventListener('click', (event) => {
+      if (typeof cutDemo.showModal !== 'function' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      cutDemo.showModal();
+      cutDemoVideo.play().catch(() => {});
+    });
+    cutDemo.addEventListener('close', () => {
+      cutDemoVideo.pause();
+      cutDemoVideo.currentTime = 0;
+    });
+
     // 1. FAQ ACCORDION TRANSITIONS
     document.querySelectorAll('.faq-trigger').forEach(trigger => {
       trigger.addEventListener('click', () => {

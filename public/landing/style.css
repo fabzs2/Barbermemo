@@ -122,6 +122,70 @@ h1, h2, h3, h4 {
   transform: translateX(3px);
 }
 
+.cut-demo-link {
+  gap: 7px;
+}
+
+.cut-demo {
+  inset: 0;
+  margin: auto;
+  width: min(100% - 24px, 420px);
+  max-height: calc(100dvh - 24px);
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-card);
+  color: var(--color-text-primary);
+}
+
+.cut-demo::backdrop {
+  background: rgba(14, 13, 11, 0.85);
+}
+
+.cut-demo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.cut-demo-header h2 {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.cut-demo-close {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-light);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cut-demo video {
+  display: block;
+  width: min(100%, 38.25dvh, 315px);
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: var(--color-dark);
+}
+
+.cut-demo p {
+  max-width: 36ch;
+  margin-top: 9px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .btn-full {
   width: 100%;
   padding: 16px;
