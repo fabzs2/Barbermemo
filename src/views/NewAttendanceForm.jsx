@@ -12,7 +12,7 @@ export default function NewAttendanceForm() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentUser, addAtendimento, refreshAgendamentos } = useOutletContext();
+  const { currentUser, addAtendimento, refreshAgendamentos, firstAccess } = useOutletContext();
   const appointmentId = location.state?.appointmentId;
   const returnToToday = location.state?.returnToToday === true;
   const clientPath = `/clientes/${id}`;
@@ -80,6 +80,7 @@ export default function NewAttendanceForm() {
         fotos: selectedPhotos,
         appointmentId
       });
+      if (firstAccess.visible) firstAccess.mark('attendance');
       if (appointmentId) await refreshAgendamentos();
       const savedPath = appointmentId ? '/agendamentos' : clientPath;
       navigate(returnToToday ? '/dashboard' : savedPath);

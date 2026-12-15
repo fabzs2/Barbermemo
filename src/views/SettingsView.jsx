@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { db, supabase } from '../db';
 import {
@@ -14,6 +14,7 @@ const HOURS_RANGE = Array.from({ length: 19 }, (_, i) => {
 
 export default function SettingsView() {
   const { currentUser, setCurrentUser } = useAuth();
+  const { firstAccess } = useOutletContext();
   const navigate = useNavigate();
 
   // Phone formatting helper
@@ -186,6 +187,7 @@ export default function SettingsView() {
       });
 
       setCurrentUser(updatedUser);
+      if (firstAccess.visible) firstAccess.mark('configured');
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);

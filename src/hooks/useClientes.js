@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { db } from '../db';
 
+const emptyStats = { totalClientes: 0, totalAtendimentos: 0, atendimentosMes: 0 };
+
 export function useClientes(barberId, searchQuery = '') {
   const [clientes, setClientes] = useState([]);
   const [proximosRetornos, setProximosRetornos] = useState([]);
   const [allDbClients, setAllDbClients] = useState([]);
-  const [stats, setStats] = useState({ totalClientes: 0, totalAtendimentos: 0, atendimentosMes: 0 });
+  const [statsResult, setStatsResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const refreshClientes = useCallback(async () => {
@@ -20,7 +22,7 @@ export function useClientes(barberId, searchQuery = '') {
       ]);
       setClientes(clis);
       setProximosRetornos(retornos);
-      setStats(st);
+      setStatsResult({ barberId, stats: st });
       setAllDbClients(allClis);
     } catch (e) {
       console.error("Erro ao carregar dados dos clientes:", e);
@@ -56,11 +58,13 @@ export function useClientes(barberId, searchQuery = '') {
     return data;
   };
 
+  const currentStats = statsResult?.barberId === barberId ? statsResult?.stats : undefined;
   return {
     clientes,
     proximosRetornos,
     allDbClients,
-    stats,
+    stats: currentStats ?? emptyStats,
+    hasStats: Boolean(currentStats),
     loading,
     refreshClientes,
     addCliente,

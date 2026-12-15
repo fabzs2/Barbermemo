@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { QrCode } from 'lucide-react';
 
-export default function QueuePosterButton({ barberId, barberName, className, disabled }) {
+export default function QueuePosterButton({ barberId, barberName, className, disabled, onDownloaded }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -11,6 +11,7 @@ export default function QueuePosterButton({ barberId, barberName, className, dis
     try {
       const { downloadQueuePoster } = await import('../domain/queuePoster.js');
       await downloadQueuePoster(barberId, barberName);
+      onDownloaded?.();
     } catch (err) {
       console.error(err);
       setError('Não foi possível baixar o cartaz. Tente novamente.');

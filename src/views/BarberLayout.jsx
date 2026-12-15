@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useClientes } from '../hooks/useClientes';
 import { useAgendamentos } from '../hooks/useAgendamentos';
 import { useFila } from '../hooks/useFila';
+import { useFirstAccess } from '../hooks/useFirstAccess';
 import {
   Scissors, LogOut, Search, X, Users, Scissors as CutsIcon,
   TrendingUp, Clock, Plus, Check, UserCheck, Calendar, CalendarDays,
@@ -45,6 +46,7 @@ export default function BarberLayout() {
     proximosRetornos,
     allDbClients,
     stats,
+    hasStats,
     loading: isClientesLoading,
     refreshClientes,
     addCliente,
@@ -52,6 +54,7 @@ export default function BarberLayout() {
     deleteCliente,
     addAtendimento
   } = useClientes(currentUser?.id, searchQuery);
+  const firstAccess = useFirstAccess(currentUser?.id, hasStats ? stats.totalAtendimentos : null);
 
   const {
     agendamentos,
@@ -167,8 +170,10 @@ export default function BarberLayout() {
     proximosRetornos,
     allDbClients,
     stats,
+    hasStats,
     agendamentos,
     fila,
+    firstAccess,
     isAgendamentosLoading,
     agendaError,
     isDataLoading,

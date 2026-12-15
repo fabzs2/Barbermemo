@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Plus, Search, CalendarDays, Users, Scissors, Copy, Check, ArrowRight } from 'lucide-react';
 import QueuePosterButton from '../components/QueuePosterButton';
+import FirstAccessGuide from '../components/FirstAccessGuide';
 
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -103,19 +104,50 @@ function TodayAgenda({ appointments, loading, error, refresh, updateStatus, open
 
 export default function BarberDashboard() {
   const {
-    currentUser, clientes, proximosRetornos, stats, agendamentos, searchQuery, setSearchQuery,
-    isDataLoading, isAgendamentosLoading, agendaError, fila, refreshAgendamentos, updateAgendamentoStatus
+    currentUser, clientes, proximosRetornos, stats, hasStats, agendamentos, searchQuery, setSearchQuery,
+    isDataLoading, isAgendamentosLoading, agendaError, fila, firstAccess, refreshAgendamentos, updateAgendamentoStatus
   } = useOutletContext();
   const navigate = useNavigate();
   const [copyState, setCopyState] = useState('');
+  const [selectingClient, setSelectingClient] = useState(false);
+  const clientSearch = useRef(null);
   const queueMode = currentUser.modeloAtendimento === 'fila';
   const openAttendance = entry => navigate(`/clientes/${entry.clienteId}/atendimentos/novo`, {
     state: { appointmentId: entry.id, returnToToday: true }
   });
   const bookingUrl = `${window.location.origin}/agendar/${currentUser.id}`;
+  const markShared = () => {
+    if (firstAccess.visible) firstAccess.mark('shared');
+  };
   const copyLink = async () => {
-    try { await navigator.clipboard.writeText(bookingUrl); setCopyState('Link copiado'); }
-    catch { setCopyState('Não foi possível copiar. Selecione o link abaixo.'); }
+    try {
+      await navigator.clipboard.writeText(bookingUrl);
+      setCopyState('Link copiado');
+      markShared();
+    } catch {
+      setCopyState('Não foi possível copiar. Selecione o link acima.');
+    }
+  };
+  const poster = queueMode ? { barberId: currentUser.id, barberName: currentUser.nome, onDownloaded: markShared } : null;
+  const startFirstAttendance = () => {
+    if (!stats.totalClientes) {
+      navigate('/clientes/novo', { state: { startAttendance: true } });
+      return;
+    }
+    setSelectingClient(true);
+    clientSearch.current?.focus();
+  };
+  const openClient = client => {
+    if (!selectingClient) {
+      navigate(`/clientes/${client.id}`);
+      return;
+    }
+    const appointment = queueMode
+      ? fila.activeClient?.clienteId === client.id && fila.activeClient
+      : agendamentos.filter(entry => entry.clienteId === client.id && ['Pendente', 'Confirmado'].includes(entry.status))
+        .sort((a, b) => new Date(a.dataHora) - new Date(b.dataHora))[0];
+    if (appointment) openAttendance(appointment);
+    else navigate(`/clientes/${client.id}/atendimentos/novo`, { state: { returnToToday: true } });
   };
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
@@ -128,6 +160,11 @@ export default function BarberDashboard() {
           <button className="primary-action" onClick={() => navigate('/agendamentos/novo')}><Plus size={18} /> Agendar horário</button>
         )}
       </header>
+      {firstAccess.visible && (
+        <FirstAccessGuide progress={firstAccess} configure={() => navigate('/settings')}
+          copyLink={copyLink} copyError={Boolean(copyState && copyState !== 'Link copiado')} bookingUrl={bookingUrl}
+          poster={poster} startAttendance={startFirstAttendance} hasClients={stats.totalClientes > 0} canStart={hasStats} />
+      )}
       <div className="summary-grid" aria-busy={isDataLoading}>
         {[
           ['Clientes na carteira', stats.totalClientes, Users, isDataLoading],
@@ -152,7 +189,23 @@ export default function BarberDashboard() {
         </section>
         <section className="workspace-panel returns-panel"><div className="panel-heading"><div><p className="eyebrow">Relacionamento</p><h2>Hora de voltar</h2></div><span className="count-label">{proximosRetornos.length}</span></div><p className="panel-description">Clientes que estão no período de renovar o corte.</p>{isDataLoading ? <p className="empty-copy">Carregando retornos…</p> : proximosRetornos.length ? proximosRetornos.slice(0, 4).map(item => <button className="return-row" key={item.cliente.id} onClick={() => navigate(`/clientes/${item.cliente.id}`)}><span className="client-initial">{item.cliente.nome?.charAt(0)}</span><span><strong>{item.cliente.nome}</strong><small>{item.diasAtrasados > 0 ? `${item.diasAtrasados} dias após o retorno previsto` : 'Retorno previsto para hoje'}</small></span><ArrowUpRight size={16} /></button>) : <p className="empty-copy">Nenhum retorno previsto no momento. Os lembretes aparecem conforme o histórico de cada cliente.</p>}</section>
       </div>
-      <section className="workspace-panel clients-panel"><div className="panel-heading"><div><p className="eyebrow">Sua carteira</p><h2>Clientes</h2></div><button className="text-action" onClick={() => navigate('/clientes/novo')}><Plus size={16} /> Novo cliente</button></div><div className="client-search"><Search size={18}/><input aria-label="Buscar clientes" placeholder="Buscar por nome ou telefone" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}/></div>{isDataLoading ? <p className="empty-copy" role="status">Carregando clientes…</p> : clientes.length ? clientes.map(c => <button className="client-table-row" key={c.id} onClick={() => navigate(`/clientes/${c.id}`)}><span className="client-initial">{c.nome?.charAt(0)}</span><strong>{c.nome}</strong><span>{c.telefone || 'Sem telefone'}</span><ArrowUpRight size={17}/></button>) : <div className="empty-copy">{searchQuery ? 'Nenhum cliente encontrado. Tente outro nome ou telefone.' : 'Sua carteira começa com o primeiro cliente.'}</div>}</section>
+      <section className="workspace-panel clients-panel">
+        <div className="panel-heading">
+          <div><p className="eyebrow">Sua carteira</p><h2>Clientes</h2></div>
+          {selectingClient ? (
+            <button type="button" className="text-action" onClick={() => setSelectingClient(false)}>Cancelar seleção</button>
+          ) : (
+            <button type="button" className="text-action" onClick={() => navigate('/clientes/novo')}><Plus size={16} /> Novo cliente</button>
+          )}
+        </div>
+        {selectingClient && <p className="panel-description" role="status">Selecione o cliente para registrar o atendimento.</p>}
+        <div className="client-search"><Search size={18} /><input ref={clientSearch} aria-label="Buscar clientes" placeholder="Buscar por nome ou telefone" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /></div>
+        {isDataLoading ? <p className="empty-copy" role="status">Carregando clientes…</p> : clientes.length ? clientes.map(c => (
+          <button type="button" className="client-table-row" key={c.id} onClick={() => openClient(c)}>
+            <span className="client-initial">{c.nome?.charAt(0)}</span><strong>{c.nome}</strong><span>{c.telefone || 'Sem telefone'}</span><ArrowUpRight size={17} />
+          </button>
+        )) : <div className="empty-copy">{searchQuery ? 'Nenhum cliente encontrado. Tente outro nome ou telefone.' : 'Sua carteira começa com o primeiro cliente.'}</div>}
+      </section>
       <section className="booking-strip">
         <div>
           <h2>{queueMode ? 'Link da fila' : 'Link de agendamento'}</h2>
@@ -162,7 +215,7 @@ export default function BarberDashboard() {
         </div>
         <div className="booking-strip-actions">
           <button className="secondary-action" onClick={copyLink}>{copyState === 'Link copiado' ? <Check size={17}/> : <Copy size={17}/>} Copiar link</button>
-          {queueMode && <QueuePosterButton barberId={currentUser.id} barberName={currentUser.nome} className="secondary-action" />}
+          {poster && <QueuePosterButton {...poster} className="secondary-action" />}
         </div>
       </section>
     </div>

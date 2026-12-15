@@ -58,7 +58,9 @@ export default function NewClientForm() {
         const newCli = await addCliente(form);
         
         // Redirect logic using state router history
-        if (location.state?.fromAppointment) {
+        if (location.state?.startAttendance) {
+          navigate(`/clientes/${newCli.id}/atendimentos/novo`, { state: { returnToToday: true } });
+        } else if (location.state?.fromAppointment) {
           navigate('/agendamentos/novo', {
             state: {
               prefilledClientId: newCli.id,
