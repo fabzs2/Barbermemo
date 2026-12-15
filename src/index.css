@@ -92,6 +92,15 @@ input:focus, textarea:focus, select:focus {
 .today-actions {margin-top:14px;}
 .today-actions .secondary-action {background:transparent;color:var(--ink);}
 .today-actions button:disabled {cursor:wait;opacity:.6;}
+.appointment-list-item {display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;border-top:1px solid var(--line);}
+.appointment-list-item .appointment-row {border-top:0;min-width:0;flex:1 1 175px;}
+.appointment-list-item .appointment-row strong {overflow-wrap:anywhere;}
+.appointment-list-item .appointment-confirmation {padding:8px 10px;font-size:12px;}
+.workspace-home .appointment-confirmation:focus-visible {outline:2px solid var(--copper);outline-offset:3px;}
+@media(max-width:640px) {
+  .appointment-list-item {display:block;}
+  .appointment-list-item .appointment-confirmation {margin-bottom:12px;}
+}
 .today-error {color:#fca5a5;font-size:13px;margin-bottom:12px;}
 .first-access {margin-bottom:24px;}
 .first-access .panel-heading {margin-bottom:14px;}

@@ -1,10 +1,35 @@
 import React, { useRef, useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Plus, Search, CalendarDays, Users, Scissors, Copy, Check, ArrowRight } from 'lucide-react';
+import { ArrowUpRight, Plus, Search, CalendarDays, Users, Scissors, Copy, Check, ArrowRight, MessageSquare } from 'lucide-react';
 import QueuePosterButton from '../components/QueuePosterButton';
 import FirstAccessGuide from '../components/FirstAccessGuide';
 
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+function RequestConfirmation({ entry }) {
+  if (entry.status !== 'Pendente') return null;
+  const digits = entry.cliente?.telefone?.replace(/\D/g, '') ?? '';
+  const national = /^55\d{10,11}$/.test(digits) ? digits.slice(2) : digits;
+  const appointment = new Date(entry.dataHora);
+  if (!/^[1-9]\d{9,10}$/.test(national) || !entry.dataHora || Number.isNaN(appointment.getTime())) return null;
+
+  const name = entry.cliente.nome?.trim();
+  const greeting = name ? `Olá, ${name}!` : 'Olá!';
+  const message = [
+    `${greeting} Você confirma seu agendamento?`,
+    `Serviço: ${entry.servicos?.trim() || 'Atendimento'}`,
+    `Dia: ${dateFormat.format(appointment)}`,
+    `Horário: ${timeFormat.format(appointment)}`
+  ].join('\n');
+
+  return (
+    <a className="secondary-action appointment-confirmation" href={`https://wa.me/55${national}?text=${encodeURIComponent(message)}`}
+      target="_blank" rel="noopener noreferrer" aria-label={name ? `Pedir confirmação para ${name} pelo WhatsApp` : 'Pedir confirmação pelo WhatsApp'}>
+      <MessageSquare size={16} aria-hidden="true" /> Pedir confirmação
+    </a>
+  );
+}
 
 function TodayCard({ entry, label, scheduled = false, children }) {
   return (
@@ -83,6 +108,7 @@ function TodayAgenda({ appointments, loading, error, refresh, updateStatus, open
       {confirmError && <p className="today-error" role="alert">{confirmError}</p>}
       {next ? (
         <TodayCard entry={next} label="Próximo horário" scheduled>
+          <RequestConfirmation entry={next} />
           {next.status === 'Pendente' && <button className="secondary-action" disabled={confirming} onClick={confirmNext}>{confirming ? 'Confirmando…' : 'Confirmar horário'}</button>}
           {next.clienteId && <button className="primary-action" disabled={confirming} onClick={() => openAttendance(next)}>Iniciar atendimento <ArrowRight size={16} /></button>}
         </TodayCard>
@@ -91,11 +117,14 @@ function TodayAgenda({ appointments, loading, error, refresh, updateStatus, open
       )}
       <div className="appointment-rows">
         {ordered.filter(entry => entry.id !== next?.id).map(entry => (
-          <button className="appointment-row" key={entry.id} onClick={() => navigate(entry.clienteId ? `/clientes/${entry.clienteId}` : '/agendamentos')}>
-            <time dateTime={entry.dataHora}>{timeFormat.format(new Date(entry.dataHora))}</time>
-            <span><strong>{entry.cliente?.nome || 'Cliente'}</strong><small>{entry.servicos}</small></span>
-            <span className="status-label">{entry.status}</span>
-          </button>
+          <div className="appointment-list-item" key={entry.id}>
+            <button type="button" className="appointment-row" onClick={() => navigate(entry.clienteId ? `/clientes/${entry.clienteId}` : '/agendamentos')}>
+              <time dateTime={entry.dataHora}>{timeFormat.format(new Date(entry.dataHora))}</time>
+              <span><strong>{entry.cliente?.nome || 'Cliente'}</strong><small>{entry.servicos}</small></span>
+              <span className="status-label">{entry.status}</span>
+            </button>
+            <RequestConfirmation entry={entry} />
+          </div>
         ))}
       </div>
     </>
